@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Для тебя Кирочка — bloom.py</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 100%;
+    height: 100%;
+    background: #050103;
+    overflow: hidden;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+    color: #f9edf2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  /* 9:16 mobile Mini App container */
+  .mini-app {
+    position: relative;
+    width: 100vw;
+    height: 100dvh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background:
+      radial-gradient(circle at 50% 44%, rgba(145, 16, 50, 0.86) 0%, rgba(54, 5, 19, 0.96) 50%, #050103 100%);
+  }
+
+  @media (min-width: 500px) {
+    .mini-app {
+      width: min(94vw, calc(94vh * 9 / 16), 410px);
+      height: min(94vh, calc(min(94vw, 410px) * 16 / 9));
+      border-radius: 30px;
+      border: 1px solid rgba(255, 130, 165, 0.22);
+      box-shadow:
+        0 30px 95px rgba(0, 0, 0, 0.92),
+        0 0 80px rgba(210, 24, 74, 0.24),
+        inset 0 1px 0 rgba(255, 255, 255, 0.12);
+    }
+  }
+
+  #bokehCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  .header {
+    position: relative;
+    z-index: 3;
+    padding: clamp(22px, 4.8vh, 40px) 18px 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+    font-size: clamp(19px, 5vw, 23px);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    color: #ffffff;
+    text-shadow:
+      0 0 14px rgba(255, 105, 148, 0.65),
+      0 0 34px rgba(215, 24, 74, 0.35);
+    min-height: 52px;
+  }
+
+  .header-heart {
+    width: 28px;
+    height: 24px;
+    flex: 0 0 28px;
+    display: block;
+    opacity: 0;
+    transform: scale(0.45) translateY(1px);
+    transition: opacity 0.38s ease, transform 0.45s cubic-bezier(0.22, 1.35, 0.36, 1);
+  }
+
+  .header-heart.visible {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+
+  .header-heart.visible {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+    animation: heartBeat 2.1s ease-in-out infinite;
+  }
+
+  @keyframes heartBeat {
+    0%, 100% {
+      transform: scale(1);
+      filter:
+        drop-shadow(0 0 6px rgba(255, 64, 122, 0.65))
+        drop-shadow(0 0 14px rgba(225, 24, 78, 0.35));
+    }
+    14% {
+      transform: scale(1.22);
+      filter:
+        drop-shadow(0 0 10px rgba(255, 110, 158, 0.95))
+        drop-shadow(0 0 22px rgba(255, 45, 105, 0.65));
+    }
+    28% {
+      transform: scale(0.98);
+      filter:
+        drop-shadow(0 0 6px rgba(255, 64, 122, 0.65))
+        drop-shadow(0 0 14px rgba(225, 24, 78, 0.35));
+    }
+    42% {
+      transform: scale(1.14);
+      filter:
+        drop-shadow(0 0 9px rgba(255, 95, 145, 0.88))
+        drop-shadow(0 0 18px rgba(235, 32, 92, 0.55));
+    }
+    70% {
+      transform: scale(1);
+      filter:
+        drop-shadow(0 0 6px rgba(255, 64, 122, 0.65))
+        drop-shadow(0 0 14px rgba(225, 24, 78, 0.35));
+    }
+  }
+
+  .cursor {
+    display: inline-block;
+    margin-left: 2px;
+    color: rgba(255, 165, 190, 0.95);
+    animation: blink 0.85s steps(1) infinite;
+  }
+
+  .cursor.done {
+    opacity: 0;
+    animation: none;
+  }
+
+  @keyframes blink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+
+  .stage {
+    position: relative;
+    z-index: 2;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  #roseCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .editor-wrap {
+    position: relative;
+    z-index: 4;
+    padding: 0 12px max(12px, env(safe-area-inset-bottom));
+  }
+
+  .editor {
+    border-radius: 15px;
+    overflow: hidden;
+    background: rgba(14, 9, 14, 0.80);
+    backdrop-filter: blur(18px) saturate(145%);
+    -webkit-backdrop-filter: blur(18px) saturate(145%);
+    border: 1px solid rgba(255, 165, 190, 0.18);
+    box-shadow:
+      0 18px 46px rgba(0, 0, 0, 0.75),
+      inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  }
+
+  .titlebar {
+    height: 30px;
+    padding: 0 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255, 255, 255, 0.035);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    font-size: 11px;
+    color: rgba(242, 226, 234, 0.80);
+  }
+
+  .traffic {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+  }
+  .dot.r { background: #ff5f56; }
+  .dot.y { background: #ffbd2e; }
+  .dot.g { background: #27c93f; }
+
+  .title-label {
+    letter-spacing: 0.02em;
+    font-weight: 500;
+  }
+
+  .title-x {
+    color: rgba(235, 220, 228, 0.42);
+    font-size: 13px;
+  }
+
+  .code-viewport {
+    position: relative;
+    height: 152px;
+    overflow: hidden;
+    mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 88%, transparent 100%);
+    -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 13%, #000 88%, transparent 100%);
+  }
+
+  .code-track {
+    will-change: transform;
+    padding: 12px 0 84px;
+  }
+
+  .code-line {
+    height: 17px;
+    line-height: 17px;
+    display: flex;
+    align-items: center;
+    padding: 0 10px 0 8px;
+    font-size: 9.8px;
+    white-space: pre;
+    color: rgba(230, 214, 224, 0.56);
+    border-left: 2px solid transparent;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .code-line.active {
+    background: linear-gradient(90deg, rgba(255, 76, 128, 0.25) 0%, rgba(255, 76, 128, 0.06) 85%, transparent 100%);
+    border-left-color: #ff4d84;
+    color: #ffffff;
+  }
+
+  .ln {
+    width: 24px;
+    flex: 0 0 24px;
+    text-align: right;
+    margin-right: 10px;
+    color: rgba(195, 158, 174, 0.42);
+    font-size: 9.2px;
+  }
+
+  .code-line.active .ln {
+    color: rgba(255, 145, 180, 0.95);
+  }
+
+  .kw { color: #ff79c6; }
+  .fn { color: #8be9fd; }
+  .num { color: #bd93f9; }
+  .str { color: #f1fa8c; }
+  .op { color: #ff6b93; }
+  .tx { color: #f0dde6; }
+</style>
+</head>
+<body>
+  <div class="mini-app" id="miniApp">
+    <canvas id="bokehCanvas"></canvas>
+
+    <header class="header" aria-label="Для тебя Кирочка">
+      <span id="typedHeader"></span><span class="cursor" id="cursor">|</span>
+      <canvas class="header-heart" id="headerHeart" width="56" height="48" aria-hidden="true"></canvas>
+    </header>
+
+    <main class="stage">
+      <canvas id="roseCanvas"></canvas>
+    </main>
+
+    <section class="editor-wrap" aria-label="Редактор кода">
+      <div class="editor">
+        <div class="titlebar">
+          <div class="traffic">
+            <span class="dot r"></span>
+            <span class="dot y"></span>
+            <span class="dot g"></span>
+          </div>
+          <div class="title-label">bloom.py — main()</div>
+          <div class="title-x">×</div>
+        </div>
+        <div class="code-viewport">
+          <div class="code-track" id="codeTrack"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+<script>
+(() => {
+  const LOOP_SECONDS = 15.0;
+  const BLOOM_START = 0.7;
+  const BLOOM_DURATION = 4.3;
+  const DISSOLVE_START = 10.6;
+  const DISSOLVE_END = 14.3;
+  const HEADER_TEXT = "Для тебя Кирочка";
+
+  // Zero raw digits in ASCII glyphs
+  const RAMP_DARK = ".:-=+";
+  const RAMP_MID = "ooxswm";
+  const RAMP_BRIGHT = "#%&@*+";
+  const LINE_H = 17;
+
+  const bokehCanvas = document.getElementById("bokehCanvas");
+  const bokehCtx = bokehCanvas.getContext("2d");
+  const roseCanvas = document.getElementById("roseCanvas");
+  const roseCtx = roseCanvas.getContext("2d");
+  const typedHeader = document.getElementById("typedHeader");
+  const cursorEl = document.getElementById("cursor");
+  const headerHeart = document.getElementById("headerHeart");
+  const heartCtx = headerHeart.getContext("2d");
+  const codeTrack = document.getElementById("codeTrack");
+
+  // Compact digit-matrix heart (1 = outer edge, 2 = inner glow)
+  const HEART_DIGITS = "0123456789";
+  const HEART_MAP = [
+    "..11...11..",
+    ".1221.1221.",
+    "12222122221",
+    "12222222221",
+    ".122222222.",
+    "..1222222..",
+    "...12222...",
+    "....122....",
+    ".....1.....",
+  ];
+
+  function drawDigitHeart(t, visible) {
+    const w = headerHeart.width;
+    const h = headerHeart.height;
+    heartCtx.clearRect(0, 0, w, h);
+    if (!visible) return;
+
+    // Smooth double-beat pulse matching a gentle heartbeat
+    const cycle = (t * 0.95) % 1;
+    const beat1 = Math.exp(-Math.pow((cycle - 0.14) / 0.055, 2));
+    const beat2 = Math.exp(-Math.pow((cycle - 0.31) / 0.05, 2)) * 0.72;
+    const pulse = 1 + (beat1 + beat2) * 0.22;
+
+    heartCtx.save();
+    heartCtx.translate(w * 0.5, h * 0.52);
+    heartCtx.scale(pulse, pulse);
+
+    // Soft crimson/pink neon halo behind the digit heart
+    const halo = heartCtx.createRadialGradient(0, 0, 1, 0, 0, 26);
+    halo.addColorStop(0, `rgba(255, 72, 132, ${0.34 + beat1 * 0.22})`);
+    halo.addColorStop(0.6, "rgba(210, 22, 74, 0.14)");
+    halo.addColorStop(1, "rgba(0, 0, 0, 0)");
+    heartCtx.fillStyle = halo;
+    heartCtx.beginPath();
+    heartCtx.arc(0, 0, 26, 0, Math.PI * 2);
+    heartCtx.fill();
+
+    const rows = HEART_MAP.length;
+    const cols = HEART_MAP[0].length;
+    const stepX = 4.6;
+    const stepY = 4.6;
+    const startX = -((cols - 1) * stepX) * 0.5;
+    const startY = -((rows - 1) * stepY) * 0.5;
+
+    heartCtx.font = "700 6.2px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+    heartCtx.textAlign = "center";
+    heartCtx.textBaseline = "middle";
+
+    const shimmerShift = Math.floor(t * 7);
+    for (let r = 0; r < rows; r++) {
+      const row = HEART_MAP[r];
+      for (let c = 0; c < cols; c++) {
+        const cell = row[c];
+        if (cell === ".") continue;
+
+        const isCore = cell === "2";
+        const digit = HEART_DIGITS[(r * 5 + c * 3 + shimmerShift) % HEART_DIGITS.length];
+        const x = startX + c * stepX;
+        const y = startY + r * stepY;
+
+        if (isCore) {
+          heartCtx.fillStyle = beat1 > 0.35 ? "#ffd6e6" : "#ff6b9d";
+        } else {
+          heartCtx.fillStyle = "#ff2e6d";
+        }
+        heartCtx.fillText(digit, x, y);
+      }
+    }
+
+    heartCtx.restore();
+  }
+
+  // 48-line Python listing matching bloom.py
+  const PYTHON_LINES = [
+    `<span class="kw">import</span> <span class="tx">math</span>`,
+    `<span class="kw">from</span> <span class="tx">canvas</span> <span class="kw">import</span> <span class="fn">Screen</span>, <span class="fn">pink</span>`,
+    ``,
+    `<span class="tx">LAYERS</span> <span class="op">=</span> [(<span class="num">5</span>, <span class="num">0.42</span>), (<span class="num">7</span>, <span class="num">0.58</span>), (<span class="num">9</span>, <span class="num">0.74</span>),`,
+    `          (<span class="num">11</span>, <span class="num">0.90</span>), (<span class="num">13</span>, <span class="num">1.06</span>), (<span class="num">15</span>, <span class="num">1.22</span>)]`,
+    ``,
+    `<span class="kw">def</span> <span class="fn">petal</span>(<span class="tx">layer, i, u, v, bloom</span>):`,
+    `    <span class="tx">k, length</span> <span class="op">=</span> <span class="tx">LAYERS</span>[<span class="tx">layer</span>]`,
+    `    <span class="tx">phi</span> <span class="op">=</span> <span class="num">2</span> <span class="op">*</span> <span class="tx">math.pi</span> <span class="op">*</span> <span class="tx">i</span> <span class="op">/</span> <span class="tx">k</span> <span class="op">+</span> <span class="tx">layer</span> <span class="op">*</span> <span class="num">0.07</span>`,
+    `    <span class="tx">tilt</span> <span class="op">=</span> <span class="fn">mix</span>(<span class="num">0.06</span>, <span class="num">0.30</span> <span class="op">+</span> <span class="tx">layer</span> <span class="op">*</span> <span class="num">0.21</span>, <span class="fn">ease</span>(<span class="tx">bloom</span>))`,
+    `    <span class="tx">a</span> <span class="op">=</span> <span class="tx">tilt</span> <span class="op">+</span> <span class="fn">curl</span>(<span class="tx">layer, bloom</span>) <span class="op">*</span> <span class="tx">u</span> <span class="op">*</span> <span class="tx">u</span>`,
+    `    <span class="tx">width</span> <span class="op">=</span> <span class="tx">length</span> <span class="op">*</span> <span class="tx">math.sin</span>(<span class="tx">math.pi</span> <span class="op">*</span> <span class="tx">u</span>) <span class="op">**</span> <span class="num">0.75</span>`,
+    `    <span class="kw">return</span> <span class="fn">rotate</span>(<span class="tx">phi</span>, <span class="fn">along</span>(<span class="tx">u</span> <span class="op">*</span> <span class="tx">length, a</span>), <span class="tx">v</span> <span class="op">*</span> <span class="tx">width</span>)`,
+    ``,
+    `<span class="kw">def</span> <span class="fn">shade</span>(<span class="tx">normal, light</span><span class="op">=</span>(<span class="num">-0.45</span>, <span class="num">-0.70</span>, <span class="num">0.55</span>)):`,
+    `    <span class="tx">diffuse</span> <span class="op">=</span> <span class="fn">max</span>(<span class="num">0.0</span>, <span class="fn">dot</span>(<span class="tx">normal, light</span>))`,
+    `    <span class="tx">rim</span> <span class="op">=</span> (<span class="num">1</span> <span class="op">-</span> <span class="fn">abs</span>(<span class="tx">normal.y</span>)) <span class="op">**</span> <span class="num">2</span> <span class="op">*</span> <span class="num">0.35</span>`,
+    `    <span class="kw">return</span> <span class="num">0.10</span> <span class="op">+</span> <span class="num">0.78</span> <span class="op">*</span> <span class="tx">diffuse</span> <span class="op">+</span> <span class="tx">rim</span>`,
+    ``,
+    `<span class="kw">def</span> <span class="fn">render</span>(<span class="tx">screen, t</span>):`,
+    `    <span class="tx">bloom</span> <span class="op">=</span> <span class="fn">ease</span>((<span class="tx">t</span> <span class="op">-</span> <span class="num">0.7</span>) <span class="op">/</span> <span class="num">4.3</span>)`,
+    `    <span class="tx">zbuf</span> <span class="op">=</span> [[<span class="tx">math.inf</span>] <span class="op">*</span> <span class="tx">screen.cols</span> <span class="kw">for</span> <span class="tx">_</span> <span class="kw">in</span> <span class="fn">range</span>(<span class="tx">screen.rows</span>)]`,
+    `    <span class="kw">for</span> <span class="tx">layer, (k, _)</span> <span class="kw">in</span> <span class="fn">enumerate</span>(<span class="tx">LAYERS</span>):`,
+    `        <span class="kw">for</span> <span class="tx">i</span> <span class="kw">in</span> <span class="fn">range</span>(<span class="tx">k</span>):`,
+    `            <span class="kw">for</span> <span class="tx">u, v</span> <span class="kw">in</span> <span class="fn">grid</span>(<span class="num">16</span>, <span class="num">13</span>):`,
+    `                <span class="tx">p, n</span> <span class="op">=</span> <span class="fn">petal</span>(<span class="tx">layer, i, u, v, bloom</span>), <span class="fn">normal</span>(<span class="tx">u, v</span>)`,
+    `                <span class="tx">x, y, depth</span> <span class="op">=</span> <span class="fn">project</span>(<span class="tx">p</span>, <span class="tx">yaw</span><span class="op">=</span><span class="tx">t</span> <span class="op">+</span> <span class="num">0.46</span>)`,
+    `                <span class="kw">if</span> <span class="tx">depth</span> <span class="op">&lt;</span> <span class="tx">zbuf</span>[<span class="tx">y</span>][<span class="tx">x</span>]:`,
+    `                    <span class="tx">zbuf</span>[<span class="tx">y</span>][<span class="tx">x</span>] <span class="op">=</span> <span class="tx">depth</span>`,
+    `                    <span class="tx">ch</span> <span class="op">=</span> <span class="tx">WORD</span>[(<span class="tx">x</span> <span class="op">+</span> <span class="tx">y</span> <span class="op">*</span> <span class="num">3</span>) <span class="op">%</span> <span class="fn">len</span>(<span class="tx">WORD</span>)]`,
+    `                    <span class="tx">screen.put</span>(<span class="tx">x, y, ch</span>, <span class="fn">pink</span>(<span class="fn">shade</span>(<span class="tx">n</span>)))`,
+    `    <span class="tx">screen.glow</span>(<span class="tx">radius</span><span class="op">=</span><span class="num">5</span>, <span class="tx">strength</span><span class="op">=</span><span class="num">0.55</span>)`,
+    ``,
+    `<span class="kw">def</span> <span class="fn">dissolve</span>(<span class="tx">screen, t</span>):`,
+    `    <span class="kw">for</span> <span class="tx">p</span> <span class="kw">in</span> <span class="tx">screen.particles</span>():`,
+    `        <span class="tx">p.vx</span> <span class="op">+=</span> <span class="num">60</span> <span class="op">*</span> <span class="tx">dt</span>`,
+    `        <span class="tx">p.x</span> <span class="op">+=</span> <span class="tx">p.vx</span> <span class="op">*</span> <span class="tx">dt</span>`,
+    `        <span class="tx">p.y</span> <span class="op">+=</span> <span class="tx">math.sin</span>(<span class="tx">t</span> <span class="op">*</span> <span class="num">3</span> <span class="op">+</span> <span class="tx">p.phase</span>) <span class="op">*</span> <span class="num">18</span> <span class="op">*</span> <span class="tx">dt</span>`,
+    `        <span class="tx">p.fade</span>(<span class="num">1.7</span>)`,
+    ``,
+    `<span class="kw">def</span> <span class="fn">main</span>():`,
+    `    <span class="tx">screen</span> <span class="op">=</span> <span class="fn">Screen</span>(<span class="tx">title</span><span class="op">=</span><span class="str">"для тебя:"</span>)`,
+    `    <span class="kw">while</span> <span class="tx">screen.open</span>:`,
+    `        <span class="tx">t</span> <span class="op">=</span> <span class="tx">screen.time</span> <span class="op">%</span> <span class="num">15</span>`,
+    `        <span class="fn">render</span>(<span class="tx">screen, t</span>) <span class="kw">if</span> <span class="tx">t</span> <span class="op">&lt;</span> <span class="num">10.6</span> <span class="kw">else</span> <span class="fn">dissolve</span>(<span class="tx">screen, t</span>)`,
+    `        <span class="tx">screen.flip</span>(<span class="tx">fps</span><span class="op">=</span><span class="num">60</span>)`,
+    ``,
+    `<span class="kw">if</span> <span class="tx">__name__</span> <span class="op">==</span> <span class="str">"__main__"</span>:`,
+    `    <span class="fn">main</span>()`,
+  ];
+
+  const lineNodes = PYTHON_LINES.map((html, i) => {
+    const row = document.createElement("div");
+    row.className = "code-line";
+    const ln = document.createElement("span");
+    ln.className = "ln";
+    ln.textContent = String(i + 1);
+    const body = document.createElement("span");
+    body.innerHTML = html || " ";
+    row.appendChild(ln);
+    row.appendChild(body);
+    codeTrack.appendChild(row);
+    return row;
+  });
+
+  // Offscreen botanical petal-shading buffer (gives lush overlapping rose volume)
+  const MASK_SIZE = 280;
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = MASK_SIZE;
+  maskCanvas.height = MASK_SIZE;
+  const maskCtx = maskCanvas.getContext("2d");
+
+  // Dense ASCII sampling grid
+  const COLS = 84;
+  const ROWS = 68;
+  const CELLS = COLS * ROWS;
+  const lumGrid = new Float32Array(CELLS);
+  const rimGrid = new Float32Array(CELLS);
+  const goldGrid = new Uint8Array(CELLS);
+
+  // Pooled typed arrays for smooth 60fps particle dissolve
+  const MAX_P = 1800;
+  const pX = new Float32Array(MAX_P);
+  const pY = new Float32Array(MAX_P);
+  const pVX = new Float32Array(MAX_P);
+  const pVY = new Float32Array(MAX_P);
+  const pPhase = new Float32Array(MAX_P);
+  const pLife = new Float32Array(MAX_P);
+  const pDecay = new Float32Array(MAX_P);
+  const pSize = new Float32Array(MAX_P);
+  const pSprite = new Uint8Array(MAX_P);
+  let pCount = 0;
+  let snapshotted = false;
+
+  // Pre-rendered offscreen glow sprites (no shadowBlur in loop)
+  const SPRITE_PX = 36;
+  const SPRITE_PALETTE = [
+    ["rgba(195, 16, 54, 0.95)",  "rgba(120, 4, 30, 0.35)"],
+    ["rgba(255, 52, 104, 1)",    "rgba(225, 18, 72, 0.42)"],
+    ["rgba(255, 180, 210, 1)",   "rgba(255, 85, 140, 0.48)"],
+    ["rgba(255, 224, 110, 1)",   "rgba(255, 152, 36, 0.50)"],
+  ];
+  const sprites = SPRITE_PALETTE.map(([c0, c1]) => {
+    const c = document.createElement("canvas");
+    c.width = SPRITE_PX;
+    c.height = SPRITE_PX;
+    const g = c.getContext("2d");
+    const h = SPRITE_PX * 0.5;
+    const grad = g.createRadialGradient(h, h, 0, h, h, h);
+    grad.addColorStop(0, c0);
+    grad.addColorStop(0.35, c1);
+    grad.addColorStop(1, "rgba(0,0,0,0)");
+    g.fillStyle = grad;
+    g.fillRect(0, 0, SPRITE_PX, SPRITE_PX);
+    return c;
+  });
+
+  // Floating glowing bokeh particles
+  const bokehList = Array.from({ length: 24 }, () => ({
+    x: Math.random(),
+    y: Math.random(),
+    r: 12 + Math.random() * 34,
+    vy: 0.012 + Math.random() * 0.022,
+    vx: (Math.random() - 0.5) * 0.01,
+    phase: Math.random() * Math.PI * 2,
+    alpha: 0.09 + Math.random() * 0.15,
+    rgb: Math.random() > 0.45 ? "255, 56, 110" : "200, 18, 62",
+  }));
+
+  let bokehW = 1, bokehH = 1, roseW = 1, roseH = 1, dpr = 1;
+
+  function resizeCanvases() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const bRect = bokehCanvas.getBoundingClientRect();
+    bokehW = Math.max(1, bRect.width);
+    bokehH = Math.max(1, bRect.height);
+    bokehCanvas.width = Math.round(bokehW * dpr);
+    bokehCanvas.height = Math.round(bokehH * dpr);
+    bokehCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const rRect = roseCanvas.getBoundingClientRect();
+    roseW = Math.max(1, rRect.width);
+    roseH = Math.max(1, rRect.height);
+    roseCanvas.width = Math.round(roseW * dpr);
+    roseCanvas.height = Math.round(roseH * dpr);
+    roseCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+
+  window.addEventListener("resize", resizeCanvases);
+  resizeCanvases();
+
+  const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+  const smoothstep = (x) => {
+    const c = clamp01(x);
+    return c * c * (3 - 2 * c);
+  };
+  const mix = (a, b, t) => a + (b - a) * t;
+
+  // Draws a single cupped, heart-lipped rose petal into maskCtx
+  function drawPetal(angle, innerR, outerR, spread, cupDepth, shadeVal, rimVal, isRimOnly) {
+    maskCtx.save();
+    maskCtx.rotate(angle);
+
+    const tipX = outerR;
+    const midX = mix(innerR, outerR, 0.56);
+    const halfW = outerR * spread;
+    const notch = halfW * 0.24;
+
+    maskCtx.beginPath();
+    maskCtx.moveTo(innerR * 0.72, -halfW * 0.28);
+    maskCtx.bezierCurveTo(
+      midX * 0.82, -halfW * (1.05 + cupDepth * 0.25),
+      tipX * 0.96, -halfW * 0.92,
+      tipX, -notch
+    );
+    // Heart-shaped ruffled cleft on the outer lip
+    maskCtx.quadraticCurveTo(tipX * 0.84, 0, tipX, notch);
+    maskCtx.bezierCurveTo(
+      tipX * 0.96, halfW * 0.92,
+      midX * 0.82, halfW * (1.05 + cupDepth * 0.25),
+      innerR * 0.72, halfW * 0.28
+    );
+    maskCtx.closePath();
+
+    if (!isRimOnly) {
+      // Contact shadow underneath the petal
+      maskCtx.shadowColor = "rgba(8, 1, 4, 0.88)";
+      maskCtx.shadowBlur = 11;
+      maskCtx.shadowOffsetX = -2;
+      maskCtx.shadowOffsetY = 3;
+
+      const grad = maskCtx.createLinearGradient(innerR, 0, outerR, 0);
+      const baseR = Math.round(62 + shadeVal * 155);
+      const baseG = Math.round(4 + Math.pow(shadeVal, 2.2) * 34);
+      const baseB = Math.round(16 + Math.pow(shadeVal, 1.9) * 66);
+
+      const hiR = Math.round(165 + shadeVal * 90);
+      const hiG = Math.round(24 + Math.pow(shadeVal, 1.65) * 125);
+      const hiB = Math.round(58 + Math.pow(shadeVal, 1.55) * 135);
+
+      grad.addColorStop(0.0, `rgb(${Math.round(baseR * 0.42)}, 2, 8)`);
+      grad.addColorStop(0.45, `rgb(${baseR}, ${baseG}, ${baseB})`);
+      grad.addColorStop(0.86, `rgb(${hiR}, ${hiG}, ${hiB})`);
+      grad.addColorStop(1.0, `rgb(255, ${Math.round(90 + rimVal * 125)}, ${Math.round(145 + rimVal * 85)})`);
+
+      maskCtx.fillStyle = grad;
+      maskCtx.fill();
+    }
+
+    // Crisp illuminated petal edge ridge
+    maskCtx.shadowBlur = 0;
+    maskCtx.shadowOffsetX = 0;
+    maskCtx.shadowOffsetY = 0;
+    maskCtx.lineWidth = 1.6;
+    maskCtx.strokeStyle = `rgba(255, ${Math.round(115 + rimVal * 110)}, ${Math.round(165 + rimVal * 75)}, ${0.38 + rimVal * 0.45})`;
+    maskCtx.stroke();
+
+    maskCtx.restore();
+  }
+
+  function renderBotanicalMask(t, bloom) {
+    const cx = MASK_SIZE * 0.5;
+    const cy = MASK_SIZE * 0.5;
+
+    maskCtx.clearRect(0, 0, MASK_SIZE, MASK_SIZE);
+    maskCtx.save();
+    maskCtx.translate(cx, cy);
+
+    // Gentle 3D yaw sway & elliptical foreshortening
+    const yaw = t * 0.42 + Math.sin(t * 0.65) * 0.14;
+    const scaleY = 0.86 + Math.sin(t * 0.48) * 0.04;
+    maskCtx.scale(1.04, scaleY);
+
+    const baseRadius = MASK_SIZE * mix(0.16, 0.45, bloom);
+
+    // 5 concentric phyllotaxis petal rings (outer -> inner)
+    const rings = [
+      { count: 9, radius: 1.00, inner: 0.48, spread: 0.54, cup: 0.22, shade: 0.58, rim: 0.45, delay: 0.36 },
+      { count: 8, radius: 0.81, inner: 0.36, spread: 0.56, cup: 0.26, shade: 0.72, rim: 0.58, delay: 0.26 },
+      { count: 7, radius: 0.62, inner: 0.24, spread: 0.58, cup: 0.30, shade: 0.84, rim: 0.72, delay: 0.16 },
+      { count: 5, radius: 0.43, inner: 0.12, spread: 0.62, cup: 0.34, shade: 0.94, rim: 0.85, delay: 0.08 },
+      { count: 4, radius: 0.26, inner: 0.04, spread: 0.68, cup: 0.38, shade: 1.00, rim: 0.95, delay: 0.00 },
+    ];
+
+    for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+      const ring = rings[rIdx];
+      const rBloom = smoothstep((bloom - ring.delay) / (1 - ring.delay * 0.85));
+      const breath = 1 + Math.sin(t * 1.5 - rIdx * 0.7) * 0.028 * smoothstep((t - 4.0) / 1.5);
+      const outerR = baseRadius * ring.radius * mix(0.32, 1.04, rBloom) * breath;
+      const innerR = outerR * ring.inner;
+
+      for (let i = 0; i < ring.count; i++) {
+        const goldenTwist = rIdx * 0.58 + yaw * (0.85 - rIdx * 0.08);
+        const angle = (i / ring.count) * Math.PI * 2 + goldenTwist;
+        const depthBias = Math.cos(angle - t * 0.42) * 0.14;
+        const shadeVal = clamp01(ring.shade + depthBias);
+        const rimVal = clamp01(ring.rim + depthBias * 0.6);
+
+        drawPetal(angle, innerR, outerR, ring.spread, ring.cup, shadeVal, rimVal, false);
+      }
+    }
+
+    // Golden-amber stamen cluster tucked inside the heart
+    const coreR = MASK_SIZE * mix(0.015, 0.036, bloom);
+    const coreGrad = maskCtx.createRadialGradient(0, 0, 0, 0, 0, coreR * 1.8);
+    coreGrad.addColorStop(0, "rgba(255, 240, 160, 1)");
+    coreGrad.addColorStop(0.5, "rgba(255, 186, 62, 0.95)");
+    coreGrad.addColorStop(1, "rgba(210, 80, 24, 0)");
+    maskCtx.fillStyle = coreGrad;
+    maskCtx.beginPath();
+    maskCtx.arc(0, 0, coreR * 1.8, 0, Math.PI * 2);
+    maskCtx.fill();
+
+    maskCtx.restore();
+
+    // Sample mask pixels into ASCII luminosity & rim grids
+    const img = maskCtx.getImageData(0, 0, MASK_SIZE, MASK_SIZE).data;
+    lumGrid.fill(0);
+    rimGrid.fill(0);
+    goldGrid.fill(0);
+
+    for (let y = 0; y < ROWS; y++) {
+      const sy = Math.min(MASK_SIZE - 1, Math.floor(((y + 0.5) / ROWS) * MASK_SIZE));
+      for (let x = 0; x < COLS; x++) {
+        const sx = Math.min(MASK_SIZE - 1, Math.floor(((x + 0.5) / COLS) * MASK_SIZE));
+        const p = (sy * MASK_SIZE + sx) * 4;
+        const a = img[p + 3] / 255;
+        if (a < 0.08) continue;
+
+        const r = img[p] / 255;
+        const g = img[p + 1] / 255;
+        const b = img[p + 2] / 255;
+        const idx = y * COLS + x;
+
+        const isGold = g > 0.52 && r > 0.78 && b < 0.55;
+        goldGrid[idx] = isGold ? 1 : 0;
+
+        const lum = clamp01((r * 0.55 + g * 0.30 + b * 0.15) * a);
+        lumGrid[idx] = lum;
+        rimGrid[idx] = clamp01((g + b) * 0.55 * a);
+      }
+    }
+  }
+
+  function getRoseBox() {
+    const w = roseW * 0.96;
+    const h = roseH * 0.88;
+    const size = Math.min(w, h * 0.92);
+    const cellW = size / COLS;
+    const cellH = (size * 0.84) / ROWS;
+    const startX = (roseW - cellW * COLS) * 0.5;
+    const startY = (roseH - cellH * ROWS) * 0.49;
+    return { cellW, cellH, startX, startY, size };
+  }
+
+  function drawRose(alpha) {
+    if (alpha <= 0.01) return;
+    const { cellW, cellH, startX, startY, size } = getRoseBox();
+    const cx = roseW * 0.5;
+    const cy = roseH * 0.49;
+
+    roseCtx.save();
+    roseCtx.globalAlpha = alpha;
+
+    // Soft radial neon bloom behind the rose
+    const glow = roseCtx.createRadialGradient(cx, cy, size * 0.05, cx, cy, size * 0.62);
+    glow.addColorStop(0, "rgba(255, 82, 132, 0.40)");
+    glow.addColorStop(0.35, "rgba(195, 16, 58, 0.30)");
+    glow.addColorStop(0.72, "rgba(88, 6, 28, 0.14)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    roseCtx.fillStyle = glow;
+    roseCtx.fillRect(0, 0, roseW, roseH);
+
+    // Soft pixel-backed petal volume layer
+    roseCtx.drawImage(maskCanvas, startX, startY, cellW * COLS, cellH * ROWS);
+
+    // Dense ASCII character overlay (zero digits)
+    const fontSize = Math.max(6.2, Math.min(9.8, cellW * 1.28));
+    roseCtx.font = `600 ${fontSize.toFixed(1)}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+    roseCtx.textAlign = "center";
+    roseCtx.textBaseline = "middle";
+
+    for (let y = 0; y < ROWS; y++) {
+      const py = startY + (y + 0.5) * cellH;
+      for (let x = 0; x < COLS; x++) {
+        const idx = y * COLS + x;
+        const lum = lumGrid[idx];
+        if (lum < 0.08) continue;
+
+        const px = startX + (x + 0.5) * cellW;
+        const isGold = goldGrid[idx] === 1;
+        const rim = rimGrid[idx];
+
+        let ch;
+        if (isGold) {
+          ch = (x + y) % 2 === 0 ? "*" : "+";
+          roseCtx.fillStyle = "#fff0a8";
+        } else if (lum < 0.34) {
+          ch = RAMP_DARK[(x * 3 + y) % RAMP_DARK.length];
+          roseCtx.fillStyle = "rgba(220, 48, 88, 0.55)";
+        } else if (lum < 0.68) {
+          ch = RAMP_MID[(x + y * 2) % RAMP_MID.length];
+          roseCtx.fillStyle = "rgba(255, 92, 136, 0.78)";
+        } else {
+          ch = RAMP_BRIGHT[(x * 5 + y * 3) % RAMP_BRIGHT.length];
+          const g = Math.min(255, Math.round(145 + rim * 105));
+          const b = Math.min(255, Math.round(180 + rim * 75));
+          roseCtx.fillStyle = `rgb(255,${g},${b})`;
+        }
+
+        roseCtx.fillText(ch, px, py);
+      }
+    }
+
+    roseCtx.restore();
+  }
+
+  function captureDissolveParticles() {
+    const { cellW, cellH, startX, startY } = getRoseBox();
+    const cx = roseW * 0.5;
+    const cy = roseH * 0.49;
+    const activeIdx = [];
+
+    for (let i = 0; i < CELLS; i++) {
+      if (lumGrid[i] > 0.14) activeIdx.push(i);
+    }
+
+    const stride = activeIdx.length > MAX_P ? activeIdx.length / MAX_P : 1;
+    pCount = 0;
+
+    for (let i = 0; i < activeIdx.length && pCount < MAX_P; i += stride) {
+      const idx = activeIdx[Math.floor(i)];
+      const x = idx % COLS;
+      const y = (idx / COLS) | 0;
+      const px = startX + (x + 0.5) * cellW;
+      const py = startY + (y + 0.5) * cellH;
+      const dx = px - cx;
+      const dy = py - cy;
+      const lum = lumGrid[idx];
+      const isGold = goldGrid[idx] === 1;
+
+      const k = pCount++;
+      pX[k] = px;
+      pY[k] = py;
+      pVX[k] = dx * 0.34 + (Math.random() - 0.08) * 40;
+      pVY[k] = dy * 0.22 + (Math.random() - 0.5) * 24;
+      pPhase[k] = Math.random() * Math.PI * 2;
+      pLife[k] = 1.0;
+      pDecay[k] = 0.22 + Math.random() * 0.24;
+      pSize[k] = 7.5 + Math.random() * 9.5;
+      pSprite[k] = isGold ? 3 : (lum < 0.42 ? 0 : (lum < 0.72 ? 1 : 2));
+    }
+  }
+
+  function stepDissolveParticles(dt, t, alpha) {
+    roseCtx.save();
+    roseCtx.globalCompositeOperation = "lighter";
+
+    const t3 = t * 3;
+    const vxAdd = 60 * dt;
+    const waveScale = 18 * dt;
+
+    for (let i = 0; i < pCount; i++) {
+      const life = pLife[i];
+      if (life <= 0) continue;
+
+      const vx = pVX[i] + vxAdd;
+      pVX[i] = vx;
+      const x = pX[i] + vx * dt;
+      const y = pY[i] + Math.sin(t3 + pPhase[i]) * waveScale + pVY[i] * dt;
+      pX[i] = x;
+      pY[i] = y;
+
+      const nextLife = life - pDecay[i] * dt * 1.15;
+      pLife[i] = nextLife > 0 ? nextLife : 0;
+
+      const a = pLife[i] * alpha;
+      if (a <= 0.015) continue;
+
+      const s = pSize[i];
+      roseCtx.globalAlpha = a > 1 ? 1 : a;
+      roseCtx.drawImage(sprites[pSprite[i]], x - s * 0.5, y - s * 0.5, s, s);
+    }
+
+    roseCtx.restore();
+  }
+
+  function drawBokeh(dt, t) {
+    bokehCtx.clearRect(0, 0, bokehW, bokehH);
+    for (let i = 0; i < bokehList.length; i++) {
+      const b = bokehList[i];
+      b.y -= b.vy * dt;
+      b.x += (b.vx + Math.sin(t * 0.65 + b.phase) * 0.004) * dt;
+      if (b.y < -0.12) { b.y = 1.12; b.x = Math.random(); }
+      if (b.x < -0.12) b.x = 1.12;
+      if (b.x > 1.12) b.x = -0.12;
+
+      const px = b.x * bokehW;
+      const py = b.y * bokehH;
+      const pulse = 0.8 + 0.2 * Math.sin(t * 1.3 + b.phase);
+      const grad = bokehCtx.createRadialGradient(px, py, 0, px, py, b.r);
+      grad.addColorStop(0, `rgba(${b.rgb}, ${b.alpha * pulse})`);
+      grad.addColorStop(0.55, `rgba(${b.rgb}, ${b.alpha * 0.32 * pulse})`);
+      grad.addColorStop(1, "rgba(0,0,0,0)");
+      bokehCtx.fillStyle = grad;
+      bokehCtx.beginPath();
+      bokehCtx.arc(px, py, b.r, 0, Math.PI * 2);
+      bokehCtx.fill();
+    }
+  }
+
+  function updateHeader(t) {
+    const count = Math.min(HEADER_TEXT.length, Math.floor(Math.max(0, (t - 0.1) / 0.11)));
+    const next = HEADER_TEXT.slice(0, count);
+    if (typedHeader.textContent !== next) typedHeader.textContent = next;
+    const finished = count >= HEADER_TEXT.length;
+    cursorEl.classList.toggle("done", finished && t < DISSOLVE_END);
+    headerHeart.classList.toggle("visible", finished);
+    drawDigitHeart(t, finished);
+  }
+
+  let activeLinePrev = -1;
+  function updateEditor(t) {
+    let activeLine = 41;
+    if (t < 2.2) {
+      activeLine = 6 + Math.floor((t / 2.2) * 7);
+    } else if (t < 5.0) {
+      activeLine = 14 + Math.floor(((t - 2.2) / 2.8) * 4);
+    } else if (t < DISSOLVE_START) {
+      activeLine = 19 + Math.floor(((t - 5.0) / (DISSOLVE_START - 5.0)) * 13);
+    } else if (t < 13.6) {
+      activeLine = 33 + Math.floor(((t - DISSOLVE_START) / (13.6 - DISSOLVE_START)) * 6);
+    } else {
+      activeLine = 40 + Math.floor(((t - 13.6) / (LOOP_SECONDS - 13.6)) * 7);
+    }
+    activeLine = Math.max(0, Math.min(lineNodes.length - 1, activeLine));
+
+    if (activeLine !== activeLinePrev) {
+      if (activeLinePrev >= 0) lineNodes[activeLinePrev].classList.remove("active");
+      lineNodes[activeLine].classList.add("active");
+      activeLinePrev = activeLine;
+    }
+
+    const scrollPx = Math.max(0, (activeLine - 3.6) * LINE_H);
+    codeTrack.style.transform = `translateY(${-scrollPx.toFixed(1)}px)`;
+  }
+
+  let startMs = null;
+  let lastMs = null;
+  let prevLoopT = 0;
+
+  function tick(now) {
+    if (startMs === null) {
+      startMs = now;
+      lastMs = now;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
+    lastMs = now;
+
+    const t = ((now - startMs) / 1000) % LOOP_SECONDS;
+    if (t < prevLoopT) {
+      snapshotted = false;
+      pCount = 0;
+    }
+    prevLoopT = t;
+
+    drawBokeh(dt, t);
+    updateHeader(t);
+    updateEditor(t);
+
+    roseCtx.clearRect(0, 0, roseW, roseH);
+
+    if (t < DISSOLVE_START) {
+      const bloom = smoothstep((t - BLOOM_START) / BLOOM_DURATION);
+      renderBotanicalMask(t, bloom);
+      const fadeIn = clamp01((t - 0.35) / 0.55);
+      drawRose(fadeIn);
+    } else if (t < DISSOLVE_END) {
+      if (!snapshotted) {
+        captureDissolveParticles();
+        snapshotted = true;
+      }
+      const p = (t - DISSOLVE_START) / (DISSOLVE_END - DISSOLVE_START);
+      stepDissolveParticles(dt, t, Math.max(0, 1 - Math.pow(p, 1.65)));
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
